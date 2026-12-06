@@ -81,14 +81,27 @@ def read_entry(path: Path, zf: zipfile.ZipFile, info: zipfile.ZipInfo, scrambled
         return raw_entry(path, info)
 
 
+def claimed_floor(pack: dict) -> float:
+    """The lowest format ItemsAdder claims for its own pack, so widening keeps
+    the floor it already supports instead of dropping it."""
+    floor = pack.get("min_format") or pack.get("pack_format") or MIN_FORMAT
+    supported = pack.get("supported_formats")
+    if isinstance(supported, dict) and "min_inclusive" in supported:
+        floor = min(floor, supported["min_inclusive"])
+    elif isinstance(supported, list) and supported:
+        floor = min(floor, supported[0])
+    return min(float(floor), MIN_FORMAT)
+
+
 def patch_meta(meta: dict) -> dict:
     pack = meta.setdefault("pack", {})
-    pack["pack_format"] = MIN_FORMAT            # read by 1.20.2 - 1.21.11
-    pack["supported_formats"] = {               # read by 1.20.2 and later
-        "min_inclusive": MIN_FORMAT,
+    floor = claimed_floor(pack)
+    pack["pack_format"] = floor               # read by 1.20.2 - 1.21.11
+    pack["supported_formats"] = {             # read by 1.20.2 and later
+        "min_inclusive": floor,
         "max_inclusive": MAX_FORMAT,
     }
-    pack["min_format"] = MIN_FORMAT             # read by 1.21.9 and later
+    pack["min_format"] = floor                # read by 1.21.9 and later
     pack["max_format"] = MAX_FORMAT
     entries = [{"formats": OVERLAY_FORMAT, "directory": OVERLAY_DIR}]
     for entry in (pack.get("overlays") or {}).get("entries", []):
@@ -144,6 +157,7 @@ def build(src: str, dst: Path) -> None:
         + "\n\npack.mcmeta written by build_pack.py:\n" + mcmeta.decode()
         + "\n\n" + text + "\n"
     )
+    print("\npack.mcmeta written by ItemsAdder: " + json.dumps(meta))
 
 
 def report(names: list[str]) -> str:
