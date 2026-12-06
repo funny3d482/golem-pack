@@ -38,13 +38,21 @@ ItemsAdder generates.
 
 ## Build
 
-Actions → **Build resource pack** → *Run workflow*, `source_url` = the URL from
-step 2. The run writes `dist/pack.zip`, uploads it as the `resourcepack`
-artifact, and publishes it at:
+Two ways, both build and publish the same URL:
+
+- Edit `source-url.txt` to the URL from step 2 and push — the push runs the
+  workflow.
+- Actions → **Build resource pack** → *Run workflow*, `source_url` = that URL.
+
+The run writes `dist/pack.zip`, uploads it as the `resourcepack` artifact, and
+publishes it at:
 
 ```
-https://<owner>.github.io/<repo>/pack.zip
+https://funny3d482.github.io/golem-pack/pack.zip
 ```
+
+If the zip could not be read (ItemsAdder still protecting it, or a stale URL),
+the run stays green with a warning naming the reason, and nothing is published.
 
 ## Point ItemsAdder at it
 
@@ -55,7 +63,7 @@ resource-pack:
       enabled: false
     external-host:
       enabled: true
-      url: 'https://<owner>.github.io/<repo>/pack.zip'
+      url: 'https://funny3d482.github.io/golem-pack/pack.zip'
       skip_url_file_type_check: false
 ```
 
