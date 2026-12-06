@@ -64,6 +64,21 @@ jobs:
           fi
           echo "built=true" >> "$GITHUB_OUTPUT"
 
+      - name: Verify the pack
+        if: steps.build.outputs.built == 'true'
+        run: |
+          python3 - <<'PY'
+          import json, zipfile
+          with zipfile.ZipFile("dist/pack.zip") as z:
+              bad = z.testzip()          # checks every entry's CRC
+              meta = json.loads(z.read("pack.mcmeta"))["pack"]
+              names = z.namelist()
+          assert bad is None, f"corrupt entry: {bad}"
+          assert meta["max_format"] == 97.1, meta
+          assert "overlay_26_3/assets/minecraft/atlases/armor_trims.json" in names
+          print(f"verified {len(names)} entries, {meta}")
+          PY
+
       - uses: actions/upload-artifact@v4
         if: steps.build.outputs.built == 'true'
         with:
