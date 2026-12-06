@@ -109,8 +109,9 @@ def build(src: str, dst: Path) -> None:
         names = zin.namelist()
         if "pack.mcmeta" not in names:
             sys.exit("no pack.mcmeta in the zip: that is not the pack ItemsAdder generated")
-        meta = patch_meta(json.loads(read_entry(path, zin, zin.getinfo("pack.mcmeta"), scrambled)))
-        mcmeta = json.dumps(meta, indent=2).encode()
+        meta = json.loads(read_entry(path, zin, zin.getinfo("pack.mcmeta"), scrambled))
+        print("ItemsAdder wrote:\n" + json.dumps(meta, indent=2))
+        mcmeta = json.dumps(patch_meta(meta), indent=2).encode()
 
         dst.parent.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as zout:
@@ -154,6 +155,15 @@ def report(names: list[str]) -> None:
     print(f"\nassets/minecraft overrides ({sum(counts.values())} files), by area:")
     for key, count in counts.most_common(40):
         print(f"  {count:5d}  assets/minecraft/{key}")
+
+    overlays = sorted({n.split("/")[0] for n in names if n.startswith(("ia_overlay", "overlay_26_3"))})
+    for directory in overlays:
+        files = [n for n in names if n.startswith(directory + "/")]
+        print(f"\n{directory}: {len(files)} files")
+        for name in files[:12]:
+            print(f"  {name}")
+        if len(files) > 12:
+            print(f"  ... and {len(files) - 12} more")
 
 
 if __name__ == "__main__":
