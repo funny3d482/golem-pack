@@ -1,8 +1,9 @@
 name: Build resource pack
 
-# Builds dist/pack.zip from the pack ItemsAdder generated, then publishes it as
-# https://<owner>.github.io/<repo>/pack.zip, which is the URL to give ItemsAdder.
-# Run it from here (source_url input) or by editing source-url.txt and pushing.
+# Builds dist/pack.zip from the pack ItemsAdder generated and publishes it as
+#   https://github.com/<owner>/<repo>/releases/download/pack/pack.zip
+# which is the URL to give ItemsAdder. Run it from here (source_url input) or by
+# editing source-url.txt and pushing.
 on:
   workflow_dispatch:
     inputs:
@@ -17,20 +18,15 @@ on:
       - .github/workflows/pack.yml
 
 permissions:
-  contents: read
-  pages: write
-  id-token: write
+  contents: write
 
 concurrency:
-  group: pages
+  group: pack
   cancel-in-progress: true
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
 
@@ -79,20 +75,19 @@ jobs:
           print(f"verified {len(names)} entries, {meta}")
           PY
 
+      - name: Publish it as the pack release
+        if: steps.build.outputs.built == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view pack > /dev/null 2>&1 ||
+            gh release create pack --title "Resource pack" \
+              --notes "One zip for 1.21.11 through 26.3, built from the pack ItemsAdder generates."
+          gh release upload pack dist/pack.zip --clobber
+          echo "https://github.com/${{ github.repository }}/releases/download/pack/pack.zip" >> "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/upload-artifact@v4
         if: steps.build.outputs.built == 'true'
         with:
           name: resourcepack
           path: dist/pack.zip
-
-      - uses: actions/configure-pages@v5
-        if: steps.build.outputs.built == 'true'
-        with:
-          enablement: true
-      - uses: actions/upload-pages-artifact@v3
-        if: steps.build.outputs.built == 'true'
-        with:
-          path: dist
-      - id: deploy
-        uses: actions/deploy-pages@v4
-        if: steps.build.outputs.built == 'true'

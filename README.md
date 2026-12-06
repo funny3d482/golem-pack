@@ -1,8 +1,8 @@
 # Golem Pack
 
-One resource pack zip, served from GitHub Pages, that every client version the
-server lets in can apply and render (1.21.11 through 26.3), built from the pack
-ItemsAdder generates.
+One resource pack zip, served as a GitHub release asset, that every client
+version the server lets in can apply and render (1.21.11 through 26.3), built
+from the pack ItemsAdder generates.
 
 ## Why this exists
 
@@ -35,12 +35,16 @@ Two ways, both build and publish the same URL:
   workflow.
 - Actions → **Build resource pack** → *Run workflow*, `source_url` = that URL.
 
-The run writes `dist/pack.zip`, uploads it as the `resourcepack` artifact, and
-publishes it at:
+The run writes `dist/pack.zip`, checks every entry, uploads it as the
+`resourcepack` artifact, and publishes it as the `pack` release:
 
 ```
-https://funny3d482.github.io/golem-pack/pack.zip
+https://github.com/funny3d482/golem-pack/releases/download/pack/pack.zip
 ```
+
+Pages would do the same job, but it needs a one-time enable in Settings → Pages
+and the workflow's token cannot create the site, so the release asset is used
+instead: no setup, and the URL never changes.
 
 If the zip could not be read (ItemsAdder still protecting it, or a stale URL),
 the run stays green with a warning naming the reason, and nothing is published.
@@ -54,7 +58,7 @@ resource-pack:
       enabled: false
     external-host:
       enabled: true
-      url: 'https://funny3d482.github.io/golem-pack/pack.zip'
+      url: 'https://github.com/funny3d482/golem-pack/releases/download/pack/pack.zip'
       skip_url_file_type_check: false
 ```
 
