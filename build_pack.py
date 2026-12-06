@@ -95,6 +95,11 @@ def claimed_ceiling(pack: dict) -> float:
     return max(float(ceiling), MAX_FORMAT)
 
 
+def num(value: float) -> int | float:
+    """32.0 has to be written as 32: the game reads these as whole numbers."""
+    return int(value) if float(value).is_integer() else value
+
+
 def patch_meta(meta: dict) -> dict:
     """Keep the range ItemsAdder claims, spelled one consistent way.
 
@@ -103,7 +108,7 @@ def patch_meta(meta: dict) -> dict:
     pack; pack_format keeps the value ItemsAdder wrote.
     """
     pack = meta.setdefault("pack", {})
-    floor, ceiling = claimed_floor(pack), claimed_ceiling(pack)
+    floor, ceiling = num(claimed_floor(pack)), num(claimed_ceiling(pack))
     shape = pack.get("supported_formats")
     pack["supported_formats"] = ([floor, ceiling] if isinstance(shape, list)
                                  else {"min_inclusive": floor, "max_inclusive": ceiling})
