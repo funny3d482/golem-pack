@@ -23,6 +23,7 @@ import tempfile
 import urllib.request
 import zipfile
 import zlib
+from collections import Counter
 from pathlib import Path
 
 MIN_FORMAT = 75.0    # 1.21.11
@@ -134,6 +135,25 @@ def build(src: str, dst: Path) -> None:
             print(f"  {name}")
         if len(kept) > 8:
             print(f"  ... and {len(kept) - 8} more")
+
+    report(names)
+
+
+def report(names: list[str]) -> None:
+    """Say what the pack overrides in minecraft's own namespace, so how far down
+    the version range can honestly go is visible instead of guessed."""
+    counts: Counter[str] = Counter()
+    for name in names:
+        parts = name.split("/")
+        if parts[:2] != ["assets", "minecraft"]:
+            continue
+        counts["/".join(parts[2:4]) if len(parts) > 3 else parts[2]] += 1
+    if not counts:
+        print("\noverrides nothing in minecraft's own namespace")
+        return
+    print(f"\nassets/minecraft overrides ({sum(counts.values())} files), by area:")
+    for key, count in counts.most_common(40):
+        print(f"  {count:5d}  assets/minecraft/{key}")
 
 
 if __name__ == "__main__":
