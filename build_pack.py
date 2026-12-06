@@ -6,8 +6,9 @@
 ItemsAdder builds its pack for the server's version: 1.21.11 is resource pack
 format 75.0. A client on 26.3 reads format 97.1, so it marks the pack
 incompatible - it fails to apply, or bakes the item models wrong (black and
-purple). This rewrites pack.mcmeta to cover 75.0 .. 97.1 and adds a 26.3
-overlay for the files whose format changed in 26.3, so one zip serves everyone.
+purple). This widens the range written in pack.mcmeta from the lowest format
+ItemsAdder claims (its ia_overlay_* directories already go down to 1.21.4) up to
+26.3, and leaves its overlays alone, so one zip serves every version.
 
 ItemsAdder's "protect-file-from-unzip" overwrites the file names in the zip's
 local headers with runs of "../\\\\", which breaks every unpacking tool; the
@@ -27,22 +28,11 @@ import zlib
 from collections import Counter
 from pathlib import Path
 
-MIN_FORMAT = 75.0    # 1.21.11
-MAX_FORMAT = 97.1    # 26.3
-OVERLAY_DIR = "overlay_26_3"
-OVERLAY_FORMAT = {"min_inclusive": 97.0, "max_inclusive": 97.1}  # 26.3
+MIN_FORMAT = 75.0    # 1.21.11, where ItemsAdder's own range usually starts
+MAX_FORMAT = 97.1    # 26.3, the newest version ViaVersion lets in
 
-OVERLAY_FILES = {
-    # 26.3 moved the trim colour palettes to textures/palettes/trim/, needs a
-    # palette section with base_palette in their .mcmeta, and stopped resolving
-    # palette_key/permutations the way this atlas uses. Ship no trim atlas
-    # additions on 26.3 (armor keeps its vanilla trims) instead of leaving the
-    # client with untextured trim layers.
-    "assets/minecraft/atlases/armor_trims.json": b'{\n  "sources": []\n}\n',
-}
-
-# Directories whose format 26.2/26.3 changed: kept for older clients, listed so
-# the log says what a 26.3 client will not use.
+# Directories whose format 26.2/26.3 changed: listed so the log says what the
+# pack ships for them.
 FORMAT_SPECIFIC = ("assets/minecraft/atlases/", "assets/minecraft/shaders/core/rendertype_text")
 
 
@@ -103,11 +93,8 @@ def patch_meta(meta: dict) -> dict:
     }
     pack["min_format"] = floor                # read by 1.21.9 and later
     pack["max_format"] = MAX_FORMAT
-    entries = [{"formats": OVERLAY_FORMAT, "directory": OVERLAY_DIR}]
-    for entry in (pack.get("overlays") or {}).get("entries", []):
-        if entry.get("directory") != OVERLAY_DIR:
-            entries.append(entry)
-    pack["overlays"] = {"entries": entries}
+    # ItemsAdder's own overlays (ia_overlay_*) are left as written: they already
+    # go down to 1.21.4 and up past 26.2.
     return meta
 
 
@@ -131,13 +118,11 @@ def build(src: str, dst: Path) -> None:
             for info in zin.infolist():
                 data = mcmeta if info.filename == "pack.mcmeta" else read_entry(path, zin, info, scrambled)
                 zout.writestr(info, data)
-            for name, data in OVERLAY_FILES.items():
-                zout.writestr(f"{OVERLAY_DIR}/{name}", data)
 
     raw = dst.read_bytes()
     print(mcmeta.decode())
     print(f"wrote {dst}: {len(raw) / 1048576:.1f} MB, "
-          f"{len(names) + len(OVERLAY_FILES)} entries, sha1 {hashlib.sha1(raw).hexdigest()}")
+          f"{len(names)} entries, sha1 {hashlib.sha1(raw).hexdigest()}")
     if scrambled:
         print(f"read {len(scrambled)} entries past a scrambled local header "
               "(ItemsAdder's protect-file-from-unzip): the pack is fine, it stays protected")
@@ -174,8 +159,7 @@ def report(names: list[str]) -> str:
     for key, count in counts.most_common(40):
         out.append(f"  {count:5d}  assets/minecraft/{key}")
 
-    for directory in sorted({n.split("/")[0] for n in names
-                             if n.startswith(("ia_overlay", OVERLAY_DIR))}):
+    for directory in sorted({n.split("/")[0] for n in names if n.startswith("ia_overlay")}):
         files = [n for n in names if n.startswith(directory + "/")]
         out.append(f"\n{directory}: {len(files)} files")
         out.extend(f"  {name}" for name in files)

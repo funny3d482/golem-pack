@@ -71,7 +71,10 @@ jobs:
               names = z.namelist()
           assert bad is None, f"corrupt entry: {bad}"
           assert meta["max_format"] == 97.1, meta
-          assert "overlay_26_3/assets/minecraft/atlases/armor_trims.json" in names
+          assert meta["min_format"] <= 46, meta          # keeps 1.21.4 and later
+          newest = [e for e in meta["overlays"]["entries"]
+                    if str(e.get("directory", "")).startswith("ia_overlay_26_2")]
+          assert newest and newest[0].get("max_format", 0) >= 97.1, meta["overlays"]
           print(f"verified {len(names)} entries, {meta}")
           PY
 
