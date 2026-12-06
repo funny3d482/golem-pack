@@ -9,11 +9,10 @@ incompatible - it fails to apply, or bakes the item models wrong (black and
 purple). This rewrites pack.mcmeta to cover 75.0 .. 97.1 and adds a 26.3
 overlay for the files whose format changed in 26.3, so one zip serves everyone.
 
-The zip has to be the unprotected one: with zip.protect-file-from-unzip on,
-ItemsAdder writes a zip that no other tool can open ("Protected from unzip" in
-the log). Set protection_1/2/3 and short_texture_references to false in
-plugins/ItemsAdder/config.yml, run /iazip, then point this script at the
-generated.zip (or at the lobfile URL it prints) every time the content changes.
+ItemsAdder's "protect-file-from-unzip" overwrites the file names in the zip's
+local headers with runs of "../\\\\", which breaks every unpacking tool; the
+central directory still holds the real names, so an entry that will not read
+normally is pulled straight out of its deflate stream instead.
 """
 from __future__ import annotations
 
@@ -23,6 +22,7 @@ import sys
 import tempfile
 import urllib.request
 import zipfile
+import zlib
 from pathlib import Path
 
 MIN_FORMAT = 75.0    # 1.21.11
@@ -52,16 +52,31 @@ def fetch(src: str) -> Path:
     return Path(src)
 
 
-def open_pack(path: Path) -> zipfile.ZipFile:
+def raw_entry(path: Path, info: zipfile.ZipInfo) -> bytes:
+    """Read one entry by its central directory info, ignoring the local header."""
+    with open(path, "rb") as f:
+        f.seek(info.header_offset)
+        head = f.read(30)
+        if head[:4] != b"PK\x03\x04":
+            raise ValueError(f"{info.filename}: no local header at {info.header_offset}")
+        name_len = int.from_bytes(head[26:28], "little")
+        extra_len = int.from_bytes(head[28:30], "little")
+        f.seek(info.header_offset + 30 + name_len + extra_len)
+        data = f.read(info.compress_size)
+
+    if info.compress_type == zipfile.ZIP_STORED:
+        return data
+    if info.compress_type == zipfile.ZIP_DEFLATED:
+        return zlib.decompress(data, -15)
+    raise ValueError(f"{info.filename}: unsupported compression {info.compress_type}")
+
+
+def read_entry(path: Path, zf: zipfile.ZipFile, info: zipfile.ZipInfo, scrambled: list[str]) -> bytes:
     try:
-        return zipfile.ZipFile(path)
+        return zf.read(info)
     except zipfile.BadZipFile:
-        sys.exit(
-            f"{path} does not open as a zip: ItemsAdder protected it from unzip.\n"
-            "Set zip.protect-file-from-unzip.protection_1/2/3 and "
-            "short_texture_references to false in plugins/ItemsAdder/config.yml, "
-            "run /iazip, and use that zip."
-        )
+        scrambled.append(info.filename)
+        return raw_entry(path, info)
 
 
 def patch_meta(meta: dict) -> dict:
@@ -82,24 +97,35 @@ def patch_meta(meta: dict) -> dict:
 
 
 def build(src: str, dst: Path) -> None:
-    with open_pack(fetch(src)) as zin:
+    path = fetch(src)
+    try:
+        zin = zipfile.ZipFile(path)
+    except zipfile.BadZipFile:
+        sys.exit(f"{path} is not a zip at all - is the URL still the one /iazip printed?")
+
+    scrambled: list[str] = []
+    with zin:
         names = zin.namelist()
         if "pack.mcmeta" not in names:
-            sys.exit("no pack.mcmeta at the root: that is not the generated pack")
-        meta = patch_meta(json.loads(zin.read("pack.mcmeta")))
+            sys.exit("no pack.mcmeta in the zip: that is not the pack ItemsAdder generated")
+        meta = patch_meta(json.loads(read_entry(path, zin, zin.getinfo("pack.mcmeta"), scrambled)))
         mcmeta = json.dumps(meta, indent=2).encode()
 
         dst.parent.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as zout:
             for info in zin.infolist():
-                data = mcmeta if info.filename == "pack.mcmeta" else zin.read(info)
+                data = mcmeta if info.filename == "pack.mcmeta" else read_entry(path, zin, info, scrambled)
                 zout.writestr(info, data)
             for name, data in OVERLAY_FILES.items():
                 zout.writestr(f"{OVERLAY_DIR}/{name}", data)
 
     raw = dst.read_bytes()
     print(mcmeta.decode())
-    print(f"wrote {dst}: {len(raw) / 1048576:.1f} MB, sha1 {hashlib.sha1(raw).hexdigest()}")
+    print(f"wrote {dst}: {len(raw) / 1048576:.1f} MB, "
+          f"{len(names) + len(OVERLAY_FILES)} entries, sha1 {hashlib.sha1(raw).hexdigest()}")
+    if scrambled:
+        print(f"read {len(scrambled)} entries past a scrambled local header "
+              "(ItemsAdder's protect-file-from-unzip): the pack is fine, it stays protected")
 
     kept = [n for n in names if n.startswith(FORMAT_SPECIFIC)]
     if kept:

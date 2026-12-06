@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       source_url:
-        description: URL (or repo path) of ItemsAdder's unprotected generated.zip
+        description: The URL /iazip printed (or a path to generated.zip in the repo)
         required: false
   push:
     branches: [main]

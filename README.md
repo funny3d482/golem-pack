@@ -19,22 +19,13 @@ ItemsAdder generates.
 
 ## One-time setup on the server
 
-1. Stop ItemsAdder from protecting the zip, or nothing else can open it
-   (`[OK] Protected from unzip.` in the log):
+Nothing to change in ItemsAdder: run `/iazip` and copy the URL it prints
+(`[Pack] Resourcepack URL is valid (lobfile) ... URL: https://...zip`) into
+`source-url.txt`. `plugins/ItemsAdder/output/generated.zip` works too if you
+upload it to this repository instead.
 
-   ```yaml
-   zip:
-     protect-file-from-unzip:
-       protection_1: false
-       protection_2: false
-       protection_3: false
-       short_texture_references: false
-   ```
-
-2. Run `/iazip` and copy the URL it prints
-   (`[Pack] Resourcepack URL is valid (lobfile) ... URL: https://...zip`).
-   `plugins/ItemsAdder/output/generated.zip` works too if you upload it to this
-   repository instead.
+ItemsAdder's `zip.protect-file-from-unzip` can stay on — it only scrambles the
+file names in the zip's local headers, and the builder reads around them.
 
 ## Build
 
