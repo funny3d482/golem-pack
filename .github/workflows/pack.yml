@@ -67,14 +67,15 @@ jobs:
           import json, zipfile
           with zipfile.ZipFile("dist/pack.zip") as z:
               bad = z.testzip()          # checks every entry's CRC
-              meta = json.loads(z.read("pack.mcmeta"))["pack"]
+              mc = json.loads(z.read("pack.mcmeta"))   # plain read: nothing scrambled
               names = z.namelist()
+          meta = mc["pack"]
           assert bad is None, f"corrupt entry: {bad}"
           assert meta["min_format"] <= 46, meta            # 1.21.4 or lower
           assert meta["max_format"] >= 97.1, meta          # 26.3 or higher
-          newest = [e for e in meta["overlays"]["entries"]
+          newest = [e for e in mc["overlays"]["entries"]
                     if str(e.get("directory", "")).startswith("ia_overlay_26_2")]
-          assert newest and newest[0].get("max_format", 0) >= 97.1, meta["overlays"]
+          assert newest and newest[0].get("max_format", 0) >= 97.1, mc["overlays"]
           print(f"verified {len(names)} entries, {meta}")
           PY
 
