@@ -127,7 +127,9 @@ line's edit.
 Dropped, because no Bedrock client reads it under another name either:
 `pack.mcmeta` (the manifest replaces it), `ia_overlay*` (one flat pack instead,
 each path keeping its newest overlay's version), models, blockstates, atlases,
-shaders, font pages, lang files and OptiFine's.
+shaders, font pages, lang files, OptiFine's, and other plugins' own art
+(ItemsAdder's `_iainternal`, BetterModel's glyph grid — `OTHER_PLUGINS` names
+them, a line each for another plugin that writes into the same zip).
 
 ### Getting it to clients
 

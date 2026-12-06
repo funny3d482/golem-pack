@@ -72,6 +72,14 @@ ARMOR_SLOT = {"humanoid": "1", "humanoid_leggings": "2"}
 # <set>_layer_1.png, the armor path before 1.21.2.
 ARMOR_LAYER = re.compile(r"^(?P<set>.+)_layer_(?P<layer>[12])(?P<overlay>_overlay)?\.png$", re.I)
 
+# Other plugins that write their own art into the same zip: not this pack's, and
+# nothing a Bedrock client can use either (BetterModel's letter grid is a Java
+# glyph font, which Bedrock cannot read).
+OTHER_PLUGINS = {
+    "_iainternal": "ItemsAdder's own bookkeeping",
+    "bettermodel": "BetterModel's font glyphs and model art",
+}
+
 # Areas of a Java pack a Bedrock client has no part of, and why.
 DROPPED = {
     "models": "models/ (Bedrock draws geometry, not Java models)",
@@ -119,8 +127,8 @@ def bedrock_path(name: str) -> tuple[str | None, str]:
         return None, "outside assets/ (nothing a Bedrock client reads)"
     if len(parts) < 4:
         return None, "assets/<namespace>/<area>/ with no file"
-    if parts[1] == "_iainternal":
-        return None, "assets/_iainternal/ (ItemsAdder's own bookkeeping)"
+    if parts[1] in OTHER_PLUGINS:
+        return None, f"assets/{parts[1]}/ ({OTHER_PLUGINS[parts[1]]})"
     area, rest = parts[2], parts[3:]
 
     if area == "sounds":
