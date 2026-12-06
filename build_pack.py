@@ -17,6 +17,7 @@ normally is pulled straight out of its deflate stream instead.
 from __future__ import annotations
 
 import hashlib
+import copy
 import json
 import sys
 import tempfile
@@ -110,8 +111,7 @@ def build(src: str, dst: Path) -> None:
         if "pack.mcmeta" not in names:
             sys.exit("no pack.mcmeta in the zip: that is not the pack ItemsAdder generated")
         meta = json.loads(read_entry(path, zin, zin.getinfo("pack.mcmeta"), scrambled))
-        print("ItemsAdder wrote:\n" + json.dumps(meta, indent=2))
-        mcmeta = json.dumps(patch_meta(meta), indent=2).encode()
+        mcmeta = json.dumps(patch_meta(copy.deepcopy(meta)), indent=2).encode()
 
         dst.parent.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as zout:
@@ -137,33 +137,35 @@ def build(src: str, dst: Path) -> None:
         if len(kept) > 8:
             print(f"  ... and {len(kept) - 8} more")
 
-    report(names)
+    text = report(names)
+    print(text)
+    (dst.parent / "build-report.txt").write_text(
+        "pack.mcmeta written by ItemsAdder:\n" + json.dumps(meta, indent=2)
+        + "\n\npack.mcmeta written by build_pack.py:\n" + mcmeta.decode()
+        + "\n\n" + text + "\n"
+    )
 
 
-def report(names: list[str]) -> None:
-    """Say what the pack overrides in minecraft's own namespace, so how far down
-    the version range can honestly go is visible instead of guessed."""
+def report(names: list[str]) -> str:
+    """Say what the pack overrides and what its overlays hold, so how far across
+    versions it can honestly go is read off the pack instead of guessed."""
+    out: list[str] = []
     counts: Counter[str] = Counter()
     for name in names:
         parts = name.split("/")
         if parts[:2] != ["assets", "minecraft"]:
             continue
         counts["/".join(parts[2:4]) if len(parts) > 3 else parts[2]] += 1
-    if not counts:
-        print("\noverrides nothing in minecraft's own namespace")
-        return
-    print(f"\nassets/minecraft overrides ({sum(counts.values())} files), by area:")
+    out.append(f"assets/minecraft overrides ({sum(counts.values())} files), by area:")
     for key, count in counts.most_common(40):
-        print(f"  {count:5d}  assets/minecraft/{key}")
+        out.append(f"  {count:5d}  assets/minecraft/{key}")
 
-    overlays = sorted({n.split("/")[0] for n in names if n.startswith(("ia_overlay", "overlay_26_3"))})
-    for directory in overlays:
+    for directory in sorted({n.split("/")[0] for n in names
+                             if n.startswith(("ia_overlay", OVERLAY_DIR))}):
         files = [n for n in names if n.startswith(directory + "/")]
-        print(f"\n{directory}: {len(files)} files")
-        for name in files[:12]:
-            print(f"  {name}")
-        if len(files) > 12:
-            print(f"  ... and {len(files) - 12} more")
+        out.append(f"\n{directory}: {len(files)} files")
+        out.extend(f"  {name}" for name in files)
+    return "\n".join(out)
 
 
 if __name__ == "__main__":

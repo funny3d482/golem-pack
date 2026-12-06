@@ -83,7 +83,7 @@ jobs:
           gh release view pack > /dev/null 2>&1 ||
             gh release create pack --title "Resource pack" \
               --notes "One zip for 1.21.11 through 26.3, built from the pack ItemsAdder generates."
-          gh release upload pack dist/pack.zip --clobber
+          gh release upload pack dist/pack.zip dist/build-report.txt --clobber
           echo "https://github.com/${{ github.repository }}/releases/download/pack/pack.zip" >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
