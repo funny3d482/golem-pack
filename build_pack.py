@@ -3,12 +3,13 @@
 
     python3 build_pack.py <generated.zip | https url> [dist/pack.zip]
 
-ItemsAdder builds its pack for the server's version: 1.21.11 is resource pack
-format 75.0. A client on 26.3 reads format 97.1, so it marks the pack
-incompatible - it fails to apply, or bakes the item models wrong (black and
-purple). This widens the range written in pack.mcmeta from the lowest format
-ItemsAdder claims (its ia_overlay_* directories already go down to 1.21.4) up to
-26.3, and leaves its overlays alone, so one zip serves every version.
+What breaks a 26.3 client is not the version range: ItemsAdder already claims
+1.20.5 up to 9999 there. It is the zip itself. protect-file-from-unzip rewrites
+the file name in every local header, which is enough for a client that reads the
+download as a stream to call the pack corrupt ("The resource pack could not be
+applied. It may be incompatible or corrupted."). This repacks every entry into a
+plain zip, keeps the range ItemsAdder claims (spelled one consistent way) and
+leaves its overlays as written, so one clean zip serves every version.
 
 ItemsAdder's "protect-file-from-unzip" overwrites the file names in the zip's
 local headers with runs of "../\\\\", which breaks every unpacking tool; the
@@ -28,7 +29,7 @@ import zlib
 from collections import Counter
 from pathlib import Path
 
-MIN_FORMAT = 75.0    # 1.21.11, where ItemsAdder's own range usually starts
+MIN_FORMAT = 75.0    # 1.21.11, the floor claimed if ItemsAdder claims none
 MAX_FORMAT = 97.1    # 26.3, the newest version ViaVersion lets in
 
 # Directories whose format 26.2/26.3 changed: listed so the log says what the
@@ -83,18 +84,31 @@ def claimed_floor(pack: dict) -> float:
     return min(float(floor), MIN_FORMAT)
 
 
+def claimed_ceiling(pack: dict) -> float:
+    """The highest format ItemsAdder claims, so widening never narrows it."""
+    ceiling = pack.get("max_format") or pack.get("pack_format") or MAX_FORMAT
+    supported = pack.get("supported_formats")
+    if isinstance(supported, dict) and "max_inclusive" in supported:
+        ceiling = max(ceiling, supported["max_inclusive"])
+    elif isinstance(supported, list) and len(supported) == 2:
+        ceiling = max(ceiling, supported[1])
+    return max(float(ceiling), MAX_FORMAT)
+
+
 def patch_meta(meta: dict) -> dict:
+    """Keep the range ItemsAdder claims, spelled one consistent way.
+
+    Its overlays already cover 1.20.5 upwards (ia_overlay_1_21_2_plus starts at
+    42, ia_overlay_26_2_plus runs from 88 to 9999), so nothing here narrows the
+    pack; pack_format keeps the value ItemsAdder wrote.
+    """
     pack = meta.setdefault("pack", {})
-    floor = claimed_floor(pack)
-    pack["pack_format"] = floor               # read by 1.20.2 - 1.21.11
-    pack["supported_formats"] = {             # read by 1.20.2 and later
-        "min_inclusive": floor,
-        "max_inclusive": MAX_FORMAT,
-    }
+    floor, ceiling = claimed_floor(pack), claimed_ceiling(pack)
+    shape = pack.get("supported_formats")
+    pack["supported_formats"] = ([floor, ceiling] if isinstance(shape, list)
+                                 else {"min_inclusive": floor, "max_inclusive": ceiling})
     pack["min_format"] = floor                # read by 1.21.9 and later
-    pack["max_format"] = MAX_FORMAT
-    # ItemsAdder's own overlays (ia_overlay_*) are left as written: they already
-    # go down to 1.21.4 and up past 26.2.
+    pack["max_format"] = ceiling
     return meta
 
 
