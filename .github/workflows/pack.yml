@@ -2,8 +2,10 @@ name: Build resource pack
 
 # Builds dist/pack.zip from the pack ItemsAdder generated and publishes it as
 #   https://github.com/<owner>/<repo>/releases/download/pack/pack.zip
-# which is the URL to give ItemsAdder. Run it from here (source_url input) or by
-# editing source-url.txt and pushing.
+# which is the URL to give ItemsAdder, and dist/pack.mcpack from the same pack:
+#   https://github.com/<owner>/<repo>/releases/download/pack/pack.mcpack
+# which is the Bedrock pack for Geyser's packs/ folder. Run it from here
+# (source_url input) or by editing source-url.txt and pushing.
 on:
   workflow_dispatch:
     inputs:
@@ -15,6 +17,7 @@ on:
     paths:
       - source-url.txt
       - build_pack.py
+      - build_bedrock.py
       - .github/workflows/pack.yml
 
 permissions:
@@ -79,6 +82,48 @@ jobs:
           print(f"verified {len(names)} entries, {meta}")
           PY
 
+      - name: Build the Bedrock pack
+        id: bedrock
+        if: steps.build.outputs.built == 'true'
+        run: |
+          set +e
+          python3 build_bedrock.py dist/pack.zip dist/pack.mcpack 2>&1 | tee bedrock.log
+          status=${PIPESTATUS[0]}
+          { echo '```'; cat bedrock.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" -ne 0 ]; then
+            echo "::warning title=Bedrock pack not built::$(tail -n 3 bedrock.log | tr '\n' ' ')"
+            echo "built=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "built=true" >> "$GITHUB_OUTPUT"
+
+      - name: Verify the Bedrock pack
+        if: steps.bedrock.outputs.built == 'true'
+        run: |
+          python3 - <<'PY'
+          import json, uuid, zipfile
+          with zipfile.ZipFile("dist/pack.mcpack") as z:
+              bad = z.testzip()                          # checks every entry's CRC
+              names = z.namelist()
+              manifest = json.loads(z.read("manifest.json"))
+          header, modules = manifest["header"], manifest["modules"]
+          assert bad is None, f"corrupt entry: {bad}"
+          assert "pack.mcmeta" not in names, "a Bedrock pack must not carry pack.mcmeta"
+          assert manifest["format_version"] == 2, manifest
+          ids = [header["uuid"]] + [m["uuid"] for m in modules]
+          assert len(set(ids)) == len(ids), ids
+          for value in ids:
+              uuid.UUID(value)                          # parses: Bedrock reads these as UUIDs
+          assert modules and all(m["type"] == "resources" for m in modules), modules
+          for name in names:                            # Bedrock opens these by path
+              assert name == name.lower() and " " not in name, name
+              assert name in ("manifest.json", "pack_icon.png") or name.startswith(
+                  ("textures/", "sounds/")), name
+          armor = [n for n in names if n.startswith("textures/models/armor/")]
+          assert armor, "no armor layer: the mapping went wrong"
+          print(f"verified {len(names)} entries, armor {armor}, {header}")
+          PY
+
       - name: Publish it as the pack release
         if: steps.build.outputs.built == 'true'
         env:
@@ -86,12 +131,22 @@ jobs:
         run: |
           gh release view pack > /dev/null 2>&1 ||
             gh release create pack --title "Resource pack"
-          gh release edit pack --notes "One clean zip for 1.20.5 and later, built from the pack ItemsAdder generates."
+          gh release edit pack --notes "One clean zip for 1.20.5 and later, and the same pack as a Bedrock .mcpack for Geyser, both built from the pack ItemsAdder generates."
           gh release upload pack dist/pack.zip dist/build-report.txt --clobber
           echo "https://github.com/${{ github.repository }}/releases/download/pack/pack.zip" >> "$GITHUB_STEP_SUMMARY"
+          if [ -f dist/pack.mcpack ]; then
+            gh release upload pack dist/pack.mcpack dist/bedrock-report.txt --clobber
+            echo "https://github.com/${{ github.repository }}/releases/download/pack/pack.mcpack" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - uses: actions/upload-artifact@v4
         if: steps.build.outputs.built == 'true'
         with:
           name: resourcepack
           path: dist/pack.zip
+
+      - uses: actions/upload-artifact@v4
+        if: steps.bedrock.outputs.built == 'true'
+        with:
+          name: bedrockpack
+          path: dist/pack.mcpack
