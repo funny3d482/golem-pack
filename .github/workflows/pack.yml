@@ -85,8 +85,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view pack > /dev/null 2>&1 ||
-            gh release create pack --title "Resource pack" \
-              --notes "One zip for 1.21.11 through 26.3, built from the pack ItemsAdder generates."
+            gh release create pack --title "Resource pack"
+          gh release edit pack --notes "One clean zip for 1.20.5 and later, built from the pack ItemsAdder generates."
           gh release upload pack dist/pack.zip dist/build-report.txt --clobber
           echo "https://github.com/${{ github.repository }}/releases/download/pack/pack.zip" >> "$GITHUB_STEP_SUMMARY"
 
